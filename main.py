@@ -48,14 +48,10 @@ def app_kb() -> InlineKeyboardMarkup | None:
     )
 
 
-async def get_invite_link(bot: Bot) -> str:
-    link = await db.get_setting("invite_link")
-    if link:
-        return link
+async def make_user_link(bot: Bot, uid: int) -> str:
     inv = await bot.create_chat_invite_link(
-        chat_id=GROUP_ID, name="Accès client", creates_join_request=True
+        chat_id=GROUP_ID, member_limit=1, name=f"client {uid}"
     )
-    await db.set_setting("invite_link", inv.invite_link)
     return inv.invite_link
 
 
@@ -69,53 +65,34 @@ async def cmd_start(m: Message, bot: Bot):
     u = m.from_user
     row = await db.get_user(u.id)
 
-    if row and row["status"] == "approved":
-        await m.answer(WELCOME_TEXT, reply_markup=app_kb())
-        return
-    if row and row["status"] == "pending":
-        await m.answer("Ta demande est déjà en cours d'examen. Tu seras prévenu dès qu'elle est traitée.")
-        return
     if row and row["status"] == "blacklisted":
         await m.answer("Ton accès est suspendu. Contacte un admin si tu penses qu'il s'agit d'une erreur.")
         return
 
-    try:
-        link = await get_invite_link(bot)
-    except Exception:
-        logging.exception("invite link")
-        await m.answer("L'accès est momentanément indisponible. Réessaie dans un instant.")
-        return
-
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Demander l'accès", url=link)]]
-    )
-    await m.answer(
-        "Bienvenue chez MisterBLF.\n\n"
-        "1. Clique sur le bouton ci-dessous pour envoyer ta demande.\n"
-        "2. Un admin la valide.\n"
-        "3. Tu reçois l'accès au menu.",
-        reply_markup=kb,
-    )
-
-
-@router.chat_join_request()
-async def on_join_request(jr: ChatJoinRequest, bot: Bot):
-    u = jr.from_user
-    row = await db.get_user(u.id)
-
-    if row and row["status"] == "blacklisted":
-        await bot.decline_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
-        try:
-            await bot.send_message(u.id, "Accès refusé : ton compte est en liste noire.")
-        except Exception:
-            pass
-        return
-
     if row and row["status"] == "approved":
-        await bot.approve_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
+        try:
+            link = await make_user_link(bot, u.id)
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="Rejoindre le groupe", url=link)],
+                ]
+                + ([[InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))]] if MINIAPP_URL else [])
+            )
+            await m.answer(WELCOME_TEXT, reply_markup=kb)
+        except Exception:
+            await m.answer(WELCOME_TEXT, reply_markup=app_kb())
+        return
+
+    if row and row["status"] == "pending":
+        await m.answer("Ta demande est déjà en cours d'examen. Tu seras prévenu dès qu'elle est traitée.")
         return
 
     await db.upsert_user(u.id, u.username or "", u.full_name, "pending")
+
+    await m.answer(
+        "Bienvenue chez MisterBLF.\n\n"
+        "Ta demande d'accès est envoyée. Un admin va l'examiner, tu recevras le lien du groupe dès qu'elle est acceptée."
+    )
 
     text = (
         "Nouvelle demande d'accès\n\n"
@@ -137,10 +114,34 @@ async def on_join_request(jr: ChatJoinRequest, bot: Bot):
         except Exception:
             logging.warning("admin %s injoignable", admin)
 
+
+@router.message(Command("lien"))
+async def cmd_lien(m: Message, bot: Bot):
+    row = await db.get_user(m.from_user.id)
+    if not row or row["status"] != "approved":
+        await m.answer("Ton compte n'est pas encore validé.")
+        return
     try:
-        await bot.send_message(u.id, "Demande envoyée. Un admin va l'examiner, tu seras prévenu.")
+        link = await make_user_link(bot, m.from_user.id)
     except Exception:
-        pass
+        await m.answer("Impossible de générer un lien pour l'instant.")
+        return
+    await m.answer(
+        "Voici ton lien d'accès (usage unique) :",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="Rejoindre le groupe", url=link)]]
+        ),
+    )
+
+
+@router.chat_join_request()
+async def on_join_request(jr: ChatJoinRequest, bot: Bot):
+    u = jr.from_user
+    row = await db.get_user(u.id)
+    if row and row["status"] == "blacklisted":
+        await bot.decline_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
+        return
+    await bot.approve_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
 
 
 @router.callback_query(F.data.startswith("jr:"))
@@ -157,22 +158,23 @@ async def on_decision(cb: CallbackQuery, bot: Bot):
         if row and row["status"] == "approved":
             await cb.answer("Déjà validé.")
             return
-        try:
-            await bot.approve_chat_join_request(chat_id=GROUP_ID, user_id=uid)
-        except Exception:
-            await cb.answer("Échec de l'approbation (droits du bot ?).", show_alert=True)
-            return
         await db.set_status(uid, "approved", cb.from_user.id)
         try:
-            await bot.send_message(uid, WELCOME_TEXT, reply_markup=app_kb())
+            link = await make_user_link(bot, uid)
+            buttons = [[InlineKeyboardButton(text="Rejoindre le groupe", url=link)]]
+            if MINIAPP_URL:
+                buttons.append(
+                    [InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))]
+                )
+            await bot.send_message(uid, WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
         except Exception:
-            pass
+            logging.exception("envoi lien")
+            try:
+                await bot.send_message(uid, WELCOME_TEXT)
+            except Exception:
+                pass
         verdict = f"✅ Accepté par {cb.from_user.full_name}"
     else:
-        try:
-            await bot.decline_chat_join_request(chat_id=GROUP_ID, user_id=uid)
-        except Exception:
-            pass
         await db.set_status(uid, "refused", cb.from_user.id)
         try:
             await bot.send_message(uid, REFUSE_TEXT)
@@ -215,8 +217,14 @@ async def cmd_approve(m: Message, bot: Bot):
         await m.answer("Usage : /approve <user_id>")
         return
     uid = int(parts[1])
-    await bot.approve_chat_join_request(chat_id=GROUP_ID, user_id=uid)
     await db.set_status(uid, "approved", m.from_user.id)
+    try:
+        link = await make_user_link(bot, uid)
+        await bot.send_message(uid, WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="Rejoindre le groupe", url=link)]]
+        ))
+    except Exception:
+        pass
     await m.answer(f"{uid} validé.")
 
 
@@ -229,10 +237,6 @@ async def cmd_refuse(m: Message, bot: Bot):
         await m.answer("Usage : /refuse <user_id>")
         return
     uid = int(parts[1])
-    try:
-        await bot.decline_chat_join_request(chat_id=GROUP_ID, user_id=uid)
-    except Exception:
-        pass
     await db.set_status(uid, "refused", m.from_user.id)
     try:
         await bot.send_message(uid, REFUSE_TEXT)
@@ -274,17 +278,6 @@ async def cmd_stats(m: Message):
         f"En attente : {s['pending']}\nValidés : {s['approved']}\n"
         f"Refusés : {s['refused']}\nBloqués : {s['blacklisted']}"
     )
-
-
-@router.message(Command("link"))
-async def cmd_link(m: Message, bot: Bot):
-    if not is_admin(m.from_user.id):
-        return
-    inv = await bot.create_chat_invite_link(
-        chat_id=GROUP_ID, name=f"Accès {m.from_user.id}", creates_join_request=True
-    )
-    await db.set_setting("invite_link", inv.invite_link)
-    await m.answer(inv.invite_link)
 
 
 async def health(request):
