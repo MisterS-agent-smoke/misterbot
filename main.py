@@ -1,0 +1,513 @@
+import asyncio
+import hashlib
+import hmac
+import html
+import json
+import logging
+import os
+import time
+from urllib.parse import parse_qsl
+
+import aiosqlite
+from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (
+    CallbackQuery,
+    ChatJoinRequest,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
+)
+from aiohttp import web
+from dotenv import load_dotenv
+
+import db
+
+load_dotenv()
+
+TOKEN = os.environ["BOT_TOKEN"]
+ADMIN_IDS = {int(x) for x in os.environ["ADMIN_IDS"].split(",") if x.strip()}
+GROUP_ID = int(os.environ["GROUP_ID"])
+MINIAPP_URL = os.environ.get("MINIAPP_URL", "").strip()
+GROUP_LINK = os.environ.get("GROUP_LINK", "").strip()
+WELCOME_TEXT = os.environ.get("WELCOME_TEXT", "Bienvenue, ton compte est validé.")
+REFUSE_TEXT = os.environ.get("REFUSE_TEXT", "Ta demande n'a pas été retenue.")
+
+# ===== CATALOGUE =====
+CATALOG = {
+    "brand": "MisterBLF",
+    "currency": "€",
+    "delivery_fee": 3.5,
+    "free_delivery_from": 25,
+    "pickup_address": "",
+    "hours": "Tous les jours, 11h - 22h",
+    "contact": "@MisterBLF",
+    "categories": ["Tout", "Menus", "Plats", "Boissons", "Desserts"],
+    "products": [
+        {"id": 1, "cat": "Plats", "name": "Produit 1", "desc": "Description", "price": 8.5, "emoji": "🍔"},
+        {"id": 2, "cat": "Plats", "name": "Produit 2", "desc": "Description", "price": 9.9, "emoji": "🌯"},
+        {"id": 3, "cat": "Menus", "name": "Menu 1", "desc": "Plat + boisson", "price": 12.5, "emoji": "🍟"},
+        {"id": 4, "cat": "Boissons", "name": "Boisson 1", "desc": "33 cl", "price": 2.5, "emoji": "🥤"},
+        {"id": 5, "cat": "Desserts", "name": "Dessert 1", "desc": "Maison", "price": 4, "emoji": "🍰"},
+        {"id": 6, "cat": "Menus", "name": "Menu 2", "desc": "Plat + dessert", "price": 14, "emoji": "🍱"},
+    ],
+}
+# =====================
+
+logging.basicConfig(level=logging.INFO)
+
+router = Dispatcher()
+BOT = None
+
+
+def is_admin(uid: int) -> bool:
+    return uid in ADMIN_IDS
+
+
+def join_button():
+    if not GROUP_LINK:
+        return None
+    return InlineKeyboardButton(text="Rejoindre le groupe", url=GROUP_LINK)
+
+
+def app_kb():
+    if not MINIAPP_URL:
+        return None
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))]]
+    )
+
+
+def money(n: float) -> str:
+    return f"{n:.2f} {CATALOG['currency']}".replace(".", ",")
+
+
+def check_init_data(init_data: str):
+    try:
+        pairs = dict(parse_qsl(init_data, strict_parsing=True))
+    except ValueError:
+        return None
+    received = pairs.pop("hash", None)
+    if not received:
+        return None
+    check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    calc = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(calc, received):
+        return None
+    try:
+        return json.loads(pairs.get("user", "{}"))
+    except json.JSONDecodeError:
+        return None
+
+
+async def init_orders():
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        await c.execute("""CREATE TABLE IF NOT EXISTS orders_v2(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, mode TEXT,
+            address TEXT, note TEXT, items TEXT, total REAL, status TEXT DEFAULT 'recue',
+            admin_msg_id INTEGER, admin_id INTEGER, created_at INTEGER)""")
+        await c.commit()
+
+
+async def create_order(uid, mode, address, note, items, total):
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        cur = await c.execute(
+            "INSERT INTO orders_v2(user_id, mode, address, note, items, total, created_at) VALUES(?,?,?,?,?,?,?)",
+            (uid, mode, address, note, items, total, int(time.time())),
+        )
+        await c.commit()
+        return cur.lastrowid
+
+
+async def set_admin_msg(order_id, msg_id, admin_id):
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        await c.execute("UPDATE orders_v2 SET admin_msg_id=?, admin_id=? WHERE id=?", (msg_id, admin_id, order_id))
+        await c.commit()
+
+
+async def order_by_admin_msg(msg_id):
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        c.row_factory = aiosqlite.Row
+        cur = await c.execute("SELECT * FROM orders_v2 WHERE admin_msg_id=?", (msg_id,))
+        return await cur.fetchone()
+
+
+async def set_order_status(order_id, status):
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        await c.execute("UPDATE orders_v2 SET status=? WHERE id=?", (status, order_id))
+        await c.commit()
+
+
+async def open_orders():
+    async with aiosqlite.connect(db.DB_PATH) as c:
+        c.row_factory = aiosqlite.Row
+        cur = await c.execute("SELECT * FROM orders_v2 WHERE status IN ('recue','repondu') ORDER BY id DESC LIMIT 30")
+        return await cur.fetchall()
+
+
+async def make_user_link(bot, uid):
+    if GROUP_LINK:
+        return GROUP_LINK
+    inv = await bot.create_chat_invite_link(chat_id=GROUP_ID, member_limit=1, name=f"client {uid}")
+    return inv.invite_link
+
+
+@router.message(Command("id"))
+async def cmd_id(m: Message):
+    await m.reply(f"chat_id : <code>{m.chat.id}</code>\nton user_id : <code>{m.from_user.id}</code>")
+
+
+@router.message(CommandStart())
+async def cmd_start(m: Message, bot: Bot):
+    u = m.from_user
+    if m.chat.type in ("group", "supergroup"):
+        await m.answer(
+            "Pour t'inscrire, ouvre le bot en privé :",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="Continuer en privé", url="https://t.me/MisterBLF_bot?start=go")
+            ]]),
+        )
+        return
+    row = await db.get_user(u.id)
+    if row and row["status"] == "blacklisted":
+        await m.answer("Ton accès est suspendu. Contacte un admin si tu penses qu'il s'agit d'une erreur.")
+        return
+    if row and row["status"] == "approved":
+        buttons = []
+        if join_button():
+            buttons.append([join_button()])
+        if MINIAPP_URL:
+            buttons.append([InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))])
+        await m.answer(WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None)
+        return
+    if row and row["status"] == "pending":
+        await m.answer("Ta demande est déjà en cours d'examen. Tu seras prévenu dès qu'elle est traitée.")
+        return
+    await db.upsert_user(u.id, u.username or "", u.full_name, "pending")
+    await m.answer(
+        "Bienvenue chez MisterBLF.\n\n"
+        "Ta demande d'accès est envoyée. Un admin va l'examiner, tu recevras le lien du groupe dès qu'elle est acceptée."
+    )
+    text = (
+        "Nouvelle demande d'accès\n\n"
+        f"Nom : {html.escape(u.full_name)}\n"
+        f"Username : @{u.username if u.username else '—'}\n"
+        f"ID : <code>{u.id}</code>"
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Accepter", callback_data=f"jr:ok:{u.id}"),
+        InlineKeyboardButton(text="❌ Refuser", callback_data=f"jr:no:{u.id}"),
+    ]])
+    for admin in ADMIN_IDS:
+        try:
+            await bot.send_message(admin, text, reply_markup=kb)
+        except Exception:
+            logging.warning("admin %s injoignable", admin)
+
+
+@router.message(Command("lien"))
+async def cmd_lien(m: Message, bot: Bot):
+    row = await db.get_user(m.from_user.id)
+    if not row or row["status"] != "approved":
+        await m.answer("Ton compte n'est pas encore validé.")
+        return
+    if not GROUP_LINK:
+        await m.answer("Aucun lien configuré.")
+        return
+    await m.answer("Voici ton lien d'accès :", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[join_button()]]))
+
+
+@router.message(Command("menu"))
+async def cmd_menu(m: Message):
+    row = await db.get_user(m.from_user.id)
+    if not row or row["status"] != "approved":
+        await m.answer("Ton compte n'est pas encore validé.")
+        return
+    if not MINIAPP_URL:
+        await m.answer("Le menu n'est pas encore disponible.")
+        return
+    await m.answer("Voici notre carte :", reply_markup=app_kb())
+
+
+@router.chat_join_request()
+async def on_join_request(jr: ChatJoinRequest, bot: Bot):
+    u = jr.from_user
+    row = await db.get_user(u.id)
+    if row and row["status"] == "approved":
+        await bot.approve_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
+        return
+    await bot.decline_chat_join_request(chat_id=jr.chat.id, user_id=u.id)
+    msg = ("Accès refusé : ton compte est en liste noire."
+           if row and row["status"] == "blacklisted"
+           else "Demande non validée. Ouvre le bot et envoie /start pour t'inscrire.")
+    try:
+        await bot.send_message(u.id, msg)
+    except Exception:
+        pass
+
+
+@router.callback_query(F.data.startswith("jr:"))
+async def on_decision(cb: CallbackQuery, bot: Bot):
+    if not is_admin(cb.from_user.id):
+        await cb.answer("Réservé aux admins.", show_alert=True)
+        return
+    _, action, uid_s = cb.data.split(":")
+    uid = int(uid_s)
+    row = await db.get_user(uid)
+    if action == "ok":
+        if row and row["status"] == "approved":
+            await cb.answer("Déjà validé.")
+            return
+        await db.set_status(uid, "approved", cb.from_user.id)
+        sent = False
+        if GROUP_LINK:
+            try:
+                buttons = [[join_button()]]
+                if MINIAPP_URL:
+                    buttons.append([InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))])
+                await bot.send_message(uid, WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+                sent = True
+            except Exception:
+                logging.exception("envoi lien")
+        if not sent:
+            try:
+                name = html.escape(row["full_name"]) if row and row["full_name"] else str(uid)
+                await bot.send_message(
+                    GROUP_ID,
+                    f'<a href="tg://user?id={uid}">{name}</a> : ton accès est validé, '
+                    f'<a href="{GROUP_LINK}">rejoins le groupe</a>.',
+                )
+            except Exception:
+                await cb.message.answer("⚠️ Lien non envoyé : vérifie GROUP_LINK.")
+        verdict = f"✅ Accepté par {cb.from_user.full_name}"
+    else:
+        await db.set_status(uid, "refused", cb.from_user.id)
+        try:
+            await bot.send_message(uid, REFUSE_TEXT)
+        except Exception:
+            pass
+        verdict = f"❌ Refusé par {cb.from_user.full_name}"
+    await cb.message.edit_text(cb.message.html_text + f"\n\n{verdict}", reply_markup=None)
+    await cb.answer()
+
+
+@router.message(Command("pending"))
+async def cmd_pending(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    rows = await db.by_status("pending")
+    if not rows:
+        await m.answer("Aucune demande en attente.")
+        return
+    for r in rows:
+        await m.answer(
+            f"{html.escape(r['full_name'])} — @{r['username'] or '—'} — <code>{r['user_id']}</code>",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="✅", callback_data=f"jr:ok:{r['user_id']}"),
+                InlineKeyboardButton(text="❌", callback_data=f"jr:no:{r['user_id']}"),
+            ]]),
+        )
+
+
+@router.message(Command("approve"))
+async def cmd_approve(m: Message, bot: Bot):
+    if not is_admin(m.from_user.id):
+        return
+    parts = m.text.split()
+    if len(parts) < 2:
+        await m.answer("Usage : /approve <user_id>")
+        return
+    uid = int(parts[1])
+    await db.set_status(uid, "approved", m.from_user.id)
+    if GROUP_LINK:
+        try:
+            await bot.send_message(uid, WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[join_button()]]))
+        except Exception:
+            pass
+    await m.answer(f"{uid} validé.")
+
+
+@router.message(Command("refuse"))
+async def cmd_refuse(m: Message, bot: Bot):
+    if not is_admin(m.from_user.id):
+        return
+    parts = m.text.split()
+    if len(parts) < 2:
+        await m.answer("Usage : /refuse <user_id>")
+        return
+    uid = int(parts[1])
+    await db.set_status(uid, "refused", m.from_user.id)
+    try:
+        await bot.send_message(uid, REFUSE_TEXT)
+    except Exception:
+        pass
+    await m.answer(f"{uid} refusé.")
+
+
+@router.message(Command("blacklist"))
+async def cmd_blacklist(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    parts = m.text.split()
+    if len(parts) < 2:
+        await m.answer("Usage : /blacklist <user_id>")
+        return
+    await db.set_status(int(parts[1]), "blacklisted", m.from_user.id)
+    await m.answer("Ajouté à la liste noire.")
+
+
+@router.message(Command("unblacklist"))
+async def cmd_unblacklist(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    parts = m.text.split()
+    if len(parts) < 2:
+        await m.answer("Usage : /unblacklist <user_id>")
+        return
+    await db.set_status(int(parts[1]), "refused", m.from_user.id)
+    await m.answer("Retiré de la liste noire.")
+
+
+@router.message(Command("stats"))
+async def cmd_stats(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    s = await db.stats()
+    await m.answer(
+        f"En attente : {s['pending']}\nValidés : {s['approved']}\n"
+        f"Refusés : {s['refused']}\nBloqués : {s['blacklisted']}"
+    )
+
+
+@router.message(Command("commandes"))
+async def cmd_orders(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    rows = await open_orders()
+    if not rows:
+        await m.answer("Aucune commande en cours.")
+        return
+    for r in rows:
+        await m.answer(f"#{r['id']} — {r['mode']} — {money(r['total'])} — {r['status']}")
+
+
+@router.message(F.chat.type == "private", F.reply_to_message)
+async def admin_reply(m: Message, bot: Bot):
+    if not is_admin(m.from_user.id) or not m.text:
+        return
+    order = await order_by_admin_msg(m.reply_to_message.message_id)
+    if not order:
+        return
+    await bot.send_message(order["user_id"], f"Commande n°{order['id']} :\n\n{m.text}")
+    await set_order_status(order["id"], "repondu")
+    await m.reply("Transmis au client.")
+
+
+async def health(request):
+    return web.Response(text="ok")
+
+
+async def api_menu(request):
+    return web.json_response(CATALOG)
+
+
+async def api_order(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Requête invalide"}, status=400)
+
+    user = check_init_data(data.get("initData", ""))
+    if not user:
+        return web.json_response({"error": "Session Telegram invalide"}, status=401)
+    uid = user.get("id")
+    row = await db.get_user(uid)
+    if not row or row["status"] != "approved":
+        return web.json_response({"error": "Compte non validé"}, status=403)
+
+    mode = data.get("mode")
+    if mode not in ("livraison", "retrait"):
+        return web.json_response({"error": "Mode invalide"}, status=400)
+
+    address = (data.get("address") or "").strip()[:300]
+    note = (data.get("note") or "").strip()[:300]
+    if mode == "livraison" and len(address) < 5:
+        return web.json_response({"error": "Adresse manquante"}, status=400)
+
+    raw = data.get("items") or []
+    if not raw or len(raw) > 60:
+        return web.json_response({"error": "Panier invalide"}, status=400)
+
+    lines, total = [], 0.0
+    for it in raw:
+        try:
+            pid = int(it["id"])
+            qty = max(1, min(20, int(it["qty"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+        prod = next((p for p in CATALOG["products"] if p["id"] == pid), None)
+        if not prod:
+            continue
+        total += prod["price"] * qty
+        lines.append(f"{qty} × {prod['name']} — {money(prod['price'] * qty)}")
+    if not lines:
+        return web.json_response({"error": "Aucun article valide"}, status=400)
+
+    if mode == "livraison" and total < CATALOG["free_delivery_from"]:
+        total += CATALOG["delivery_fee"]
+
+    order_id = await create_order(uid, mode, address, note, " | ".join(lines), total)
+
+    name = html.escape(row["full_name"] or str(uid))
+    head = (f"🛒 <b>Commande #{order_id}</b> — {'LIVRAISON' if mode == 'livraison' else 'RETRAIT'}\n"
+            f"Client : {name}\n")
+    if mode == "livraison":
+        head += f"Adresse : {html.escape(address)}\n"
+    if note:
+        head += f"Précisions : {html.escape(note)}\n"
+    tail = ("\n<b>Réponds à ce message avec le délai estimé.</b>" if mode == "livraison"
+            else "\n<b>Réponds à ce message avec l'adresse de retrait.</b>")
+    body = head + "\n" + "\n".join(lines) + f"\n\nTotal : <b>{money(total)}</b> (espèces){tail}"
+
+    for admin in ADMIN_IDS:
+        try:
+            sent = await BOT.send_message(admin, body)
+            await set_admin_msg(order_id, sent.message_id, admin)
+        except Exception:
+            logging.exception("envoi commande admin")
+
+    if mode == "retrait" and CATALOG["pickup_address"]:
+        try:
+            await BOT.send_message(uid, f"Commande n°{order_id} enregistrée.\nRetrait à : {CATALOG['pickup_address']}")
+        except Exception:
+            pass
+
+    return web.json_response({"ok": True, "order_id": order_id})
+
+
+async def main_run():
+    global BOT
+    await db.init()
+    await init_orders()
+
+    BOT = Bot(TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    await BOT.delete_webhook(drop_pending_updates=False)
+
+    app = web.Application()
+    app.router.add_get("/", health)
+    app.router.add_get("/api/menu", api_menu)
+    app.router.add_post("/api/order", api_order)
+    app.router.add_static("/app", "app", show_index=True)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("PORT", 8080))).start()
+
+    await router.start_polling(BOT)
+
+
+if __name__ == "__main__":
+    asyncio.run(main_run())
