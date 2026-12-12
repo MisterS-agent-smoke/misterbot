@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MisterBLF</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{--accent:#39d353;--bg:#07120b;--card:#0e1f14;--line:#1d3a26;--text:#eaf7ee;--muted:#8fb49b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(120% 60% at 50% 0%,#12331f 0%,var(--bg) 60%);color:var(--text);padding-bottom:96px}
+  header{padding:20px 18px 8px;text-align:center}
+  .logo{width:62px;height:62px;border-radius:50%;margin:0 auto 10px;
+    background:linear-gradient(160deg,var(--accent),#0d6b2c);display:grid;place-items:center;
+    font-size:26px;font-weight:800;color:#04170a}
+  h1{font-size:19px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 4px}
+  .tagline{font-size:12px;color:var(--muted);margin:0}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:14px 18px 4px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+    background:#0b1a10;color:var(--muted);font-size:13px}
+  .chip.on{background:var(--accent);color:#04170a;border-color:var(--accent);font-weight:600}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .thumb{aspect-ratio:1;display:grid;place-items:center;font-size:42px;background:linear-gradient(150deg,#16301f,#0b1a10)}
+  .body{padding:10px 12px 14px}
+  .name{font-size:14px;font-weight:600;margin:0 0 2px}
+  .desc{font-size:11px;color:var(--muted);margin:0 0 10px;line-height:1.35;min-height:26px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .price{font-weight:700;font-size:15px;color:var(--accent)}
+  .add{width:30px;height:30px;border-radius:50%;border:0;background:var(--accent);color:#04170a;font-size:18px;font-weight:700;line-height:1}
+  nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);
+    background:#0a1710;border-top:1px solid var(--line);padding:8px 0 18px}
+  nav button{background:none;border:0;color:var(--muted);font-size:10px;display:grid;gap:3px;justify-items:center;padding:4px}
+  nav button.on{color:var(--accent)}
+  nav .ico{font-size:18px}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:20}
+  .sheet.open{display:flex}
+  .panel{background:var(--bg);width:100%;border-radius:22px 22px 0 0;padding:18px 18px 26px;
+    max-height:90vh;overflow:auto;border-top:1px solid var(--line)}
+  .panel h2{margin:0 0 14px;font-size:16px}
+  .line{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .qty{display:flex;align-items:center;gap:10px}
+  .qty button{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:#0e1f14;color:var(--text);font-size:15px}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+  .seg button{padding:12px;border-radius:12px;border:1px solid var(--line);background:#0b1a10;color:var(--muted);font-size:13px}
+  .seg button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+  label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
+  textarea{width:100%;background:#0b1a10;border:1px solid var(--line);border-radius:12px;color:var(--text);padding:11px;font-size:13px;font-family:inherit;resize:none}
+  .total{display:flex;justify-content:space-between;font-weight:700;margin-top:14px;font-size:16px}
+  .note{background:#10240f;border:1px solid #2c5a2a;color:#bfe9c0;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:12px;line-height:1.4}
+  .cta{width:100%;margin-top:14px;padding:15px;border:0;border-radius:14px;background:var(--accent);color:#04170a;font-weight:700;font-size:15px}
+  .cta:disabled{opacity:.5}
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:40px 20px;line-height:1.5}
+  .view{display:none}
+  .view.on{display:block}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">B</div>
+  <h1 id="brand">Chargement…</h1>
+  <p class="tagline" id="tagline"></p>
+</header>
+
+<div class="chips" id="chips"></div>
+<div class="grid" id="grid"><div class="empty">Chargement du menu…</div></div>
+<div class="view" id="view-infos"><div class="empty" id="infos"></div></div>
+
+<nav>
+  <button class="on" data-view="home"><span class="ico">🏠</span>Accueil</button>
+  <button data-view="cart"><span class="ico">🛒</span>Panier</button>
+  <button data-view="infos"><span class="ico">ℹ️</span>Infos</button>
+</nav>
+
+<div class="sheet" id="sheet">
+  <div class="panel">
+    <h2>Ton panier</h2>
+    <div id="cart-lines"></div>
+    <div class="seg">
+      <button class="on" data-mode="livraison">Livraison</button>
+      <button data-mode="retrait">Retrait sur place</button>
+    </div>
+    <div id="delivery-box">
+      <label>Adresse de livraison</label>
+      <textarea id="address" rows="2" placeholder="Rue, numéro, étage, code"></textarea>
+    </div>
+    <div id="pickup-box" style="display:none"><div class="note" id="pickup-note"></div></div>
+    <label>Précisions (facultatif)</label>
+    <textarea id="note" rows="2" placeholder="Sans oignons, allergie…"></textarea>
+    <div class="total"><span>Total</span><span id="total">0,00 €</span></div>
+    <div class="note">Paiement en espèces uniquement. Prépare l'appoint.</div>
+    <button class="cta" id="send">Envoyer la commande</button>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+let MENU = null;
+const cart = new Map();
+let cat = "Tout";
+let mode = "livraison";
+const money = n => n.toFixed(2).replace(".", ",") + " " + (MENU?.currency || "€");
+
+async function boot() {
+  try { MENU = await (await fetch("/api/menu")).json(); }
+  catch { document.getElementById("grid").innerHTML = '<div class="empty">Menu indisponible.</div>'; return; }
+  document.getElementById("brand").textContent = MENU.brand;
+  document.getElementById("tagline").textContent = MENU.hours;
+  document.getElementById("infos").innerHTML =
+    `<strong>${MENU.brand}</strong><br><br>${MENU.hours}<br><br>Paiement en espèces.<br><br>${MENU.contact}`;
+  document.getElementById("pickup-note").textContent = MENU.pickup_address
+    ? "Retrait à : " + MENU.pickup_address
+    : "L'adresse de retrait te sera envoyée dans le chat après validation.";
+  renderChips(); renderGrid();
+}
+function renderChips() {
+  document.getElementById("chips").innerHTML = MENU.categories
+    .map(c => `<button class="chip ${c === cat ? "on" : ""}" data-cat="${c}">${c}</button>`).join("");
+}
+function renderGrid() {
+  const list = MENU.products.filter(p => cat === "Tout" || p.cat === cat);
+  document.getElementById("grid").innerHTML = list.map(p => `
+    <article class="card"><div class="thumb">${p.emoji}</div><div class="body">
+      <p class="name">${p.name}</p><p class="desc">${p.desc}</p>
+      <div class="row"><span class="price">${money(p.price)}</span>
+      <button class="add" data-add="${p.id}">+</button></div>
+    </div></article>`).join("") || '<div class="empty">Rien ici.</div>';
+}
+function subtotal() {
+  let t = 0;
+  cart.forEach((q, id) => { const p = MENU.products.find(x => x.id === id); if (p) t += p.price * q; });
+  return t;
+}
+function total() {
+  const t = subtotal();
+  if (mode === "livraison" && t > 0 && t < MENU.free_delivery_from) return t + MENU.delivery_fee;
+  return t;
+}
+function renderCart() {
+  const lines = [...cart.entries()].map(([id, q]) => {
+    const p = MENU.products.find(x => x.id === id);
+    return `<div class="line"><span>${p.name}</span><span class="qty">
+      <button data-dec="${id}">−</button>${q}<button data-inc="${id}">+</button></span></div>`;
+  }).join("");
+  document.getElementById("cart-lines").innerHTML = lines || '<div class="empty">Panier vide.</div>';
+  document.getElementById("total").textContent = money(total());
+  document.getElementById("send").disabled = !cart.size;
+}
+document.addEventListener("click", e => {
+  if (!MENU) return;
+  const a = e.target.closest("[data-add]");
+  if (a) { const id = +a.dataset.add; cart.set(id, (cart.get(id) || 0) + 1); }
+  const i = e.target.closest("[data-inc]");
+  if (i) { const id = +i.dataset.inc; cart.set(id, cart.get(id) + 1); renderCart(); }
+  const d = e.target.closest("[data-dec]");
+  if (d) { const id = +d.dataset.dec; const q = cart.get(id) - 1; q ? cart.set(id, q) : cart.delete(id); renderCart(); }
+  const c = e.target.closest("[data-cat]");
+  if (c) { cat = c.dataset.cat; renderChips(); renderGrid(); }
+  const s = e.target.closest("[data-mode]");
+  if (s) {
+    mode = s.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b === s));
+    document.getElementById("delivery-box").style.display = mode === "livraison" ? "block" : "none";
+    document.getElementById("pickup-box").style.display = mode === "retrait" ? "block" : "none";
+    renderCart();
+  }
+  const nav = e.target.closest("nav button");
+  if (nav) {
+    document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === nav));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+    if (nav.dataset.view === "cart") { renderCart(); document.getElementById("sheet").classList.add("open"); }
+    else if (nav.dataset.view !== "home") document.getElementById("view-" + nav.dataset.view).classList.add("on");
+  }
+  if (e.target.id === "sheet") document.getElementById("sheet").classList.remove("open");
+});
+document.getElementById("send").addEventListener("click", async () => {
+  if (!cart.size) return;
+  const address = document.getElementById("address").value.trim();
+  if (mode === "livraison" && address.length < 5) { alert("Indique ton adresse de livraison."); return; }
+  const btn = document.getElementById("send");
+  btn.disabled = true; btn.textContent = "Envoi…";
+  try {
+    const res = await fetch("/api/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        initData: tg ? tg.initData : "", mode, address,
+        note: document.getElementById("note").value.trim(),
+        items: [...cart.entries()].map(([id, qty]) => ({ id, qty }))
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erreur");
+    document.querySelector(".panel").innerHTML = `<h2>Commande envoyée</h2>
+      <div class="empty">Commande n°${data.order_id} reçue.<br><br>
+      ${mode === "livraison" ? "Tu recevras le délai dans le chat." : "Tu recevras l'adresse de retrait dans le chat."}<br><br>
+      Paiement en espèces à réception.</div>`;
+    cart.clear();
+    if (tg) tg.HapticFeedback?.notificationOccurred("success");
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "Envoyer la commande";
+    alert("Échec : " + err.message);
+  }
+});
+boot();
+</script>
+</body>
+</html>
