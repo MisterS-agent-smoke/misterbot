@@ -41,10 +41,12 @@ CATALOG = {
     "brand": "MisterBLF",
     "currency": "€",
     "delivery_fee": 3.5,
-    "free_delivery_from": 25,
+    "delivery_min": 30,
+    "free_delivery_from": 40,
     "pickup_address": "",
-    "hours": "Tous les jours, 11h - 22h",
+    "hours": "Tous les jours, 9h - 22h",
     "contacts": ["@MisterBLF", "@carlosgambinos7"],
+    "zones": "Belfort et tous les alentours (90, 25, 70), Delle, Montbéliard, Héricourt, Lure",
     "categories": ["Tout", "Cannabis", "Hashish", "Hashish high qualité"],
     "products": [
         {"id": 1, "cat": "Cannabis", "name": "Jaune mousseux", "emoji": "🍋",
@@ -433,6 +435,15 @@ async def health(request):
     return web.Response(text="ok")
 
 
+async def app_index(request):
+    with open(os.path.join("app", "index.html"), encoding="utf-8") as f:
+        return web.Response(
+            text=f.read(),
+            content_type="text/html",
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
+
+
 async def api_menu(request):
     return web.json_response(CATALOG)
 
@@ -540,8 +551,14 @@ async def api_order(request):
     if not lines:
         return web.json_response({"error": "Aucun article valide"}, status=400)
 
-    if mode == "livraison" and total < CATALOG["free_delivery_from"]:
-        total += CATALOG["delivery_fee"]
+    if mode == "livraison":
+        if total < CATALOG["delivery_min"]:
+            return web.json_response(
+                {"error": f"Livraison à partir de {money(CATALOG['delivery_min'])} — en dessous, retrait sur place."},
+                status=400,
+            )
+        if total < CATALOG["free_delivery_from"]:
+            total += CATALOG["delivery_fee"]
 
     order_id = await create_order(uid, mode, address, note, " | ".join(lines), total)
 
@@ -589,6 +606,7 @@ async def main_run():
     app.router.add_get("/api/menu", api_menu)
     app.router.add_post("/api/order", api_order)
     app.router.add_post("/api/devis", api_devis)
+    app.router.add_get("/app/index.html", app_index)
     app.router.add_static("/app", "app", show_index=True)
     app.router.add_static("/media", ".")
     runner = web.AppRunner(app)
