@@ -49,10 +49,10 @@ def app_kb() -> InlineKeyboardMarkup | None:
     )
 
 
-def join_button() -> list | None:
+def join_button():
     if not GROUP_LINK:
         return None
-    return [InlineKeyboardButton(text="Rejoindre le groupe", url=GROUP_LINK)]
+    return InlineKeyboardButton(text="Rejoindre le groupe", url=GROUP_LINK)
 
 
 async def make_user_link(bot: Bot, uid: int) -> str:
@@ -98,10 +98,13 @@ async def cmd_start(m: Message, bot: Bot):
     if row and row["status"] == "approved":
         buttons = []
         if join_button():
-            buttons.append(join_button())
+            buttons.append([join_button()])
         if MINIAPP_URL:
             buttons.append([InlineKeyboardButton(text="Ouvrir le menu", web_app=WebAppInfo(url=MINIAPP_URL))])
-        await m.answer(WELCOME_TEXT, reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None)
+        await m.answer(
+            WELCOME_TEXT,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None,
+        )
         return
 
     if row and row["status"] == "pending":
