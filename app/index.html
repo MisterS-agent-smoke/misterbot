@@ -6,10 +6,18 @@
 <title>MisterBLF</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root{--accent:#39d353;--bg:#07120b;--card:#0e1f14;--line:#1d3a26;--text:#eaf7ee;--muted:#8fb49b}
+  :root{--accent:#39d353;--bg:#0c0a0b;--card:#0e1f14;--line:#1d3a26;--text:#eaf7ee;--muted:#8fb49b}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:#0c0a0b}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    background:radial-gradient(120% 60% at 50% 0%,#12331f 0%,var(--bg) 60%);color:var(--text);padding-bottom:96px}
+    color:var(--text);padding-bottom:96px}
+  body::before{content:"BELFORT";white-space:nowrap;position:fixed;inset:0;z-index:-1;
+    display:flex;align-items:flex-end;justify-content:center;padding-bottom:118px;overflow:hidden;
+    font-size:13vw;font-weight:800;letter-spacing:.04em;color:rgba(255,255,255,.035);
+    background:
+      radial-gradient(120% 55% at 50% 0%,rgba(255,122,50,.18) 0%,transparent 55%),
+      radial-gradient(90% 60% at 15% 100%,rgba(60,90,220,.12) 0%,transparent 60%),
+      linear-gradient(180deg,#14100f 0%,#0c0a0b 55%,#070607 100%);}
   header{padding:20px 18px 8px;text-align:center}
   .logo{width:62px;height:62px;border-radius:50%;margin:0 auto 10px;
     background:linear-gradient(160deg,var(--accent),#0d6b2c);display:grid;place-items:center;
@@ -18,10 +26,17 @@
   .tagline{font-size:12px;color:var(--muted);margin:0}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px 18px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .media{position:relative}
   .thumb{width:100%;aspect-ratio:1;display:block;object-fit:cover;background:#0b1a10}
   .thumb.emoji{display:grid;place-items:center;background:linear-gradient(150deg,#16301f,#0b1a10);font-size:42px}
-  .thumbs{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory}
-  .thumb.multi{flex:0 0 72%;scroll-snap-align:start}
+  .thumbs{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .thumbs::-webkit-scrollbar{display:none}
+  .thumb.multi{flex:0 0 100%;scroll-snap-align:center}
+  .count{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;
+    font-weight:700;padding:3px 7px;border-radius:99px;z-index:2}
+  .dots{position:absolute;bottom:8px;left:0;right:0;display:flex;gap:5px;justify-content:center;z-index:2}
+  .dot{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.35)}
+  .dot.on{background:var(--accent)}
   .body{padding:10px 12px 14px}
   .name{font-size:14px;font-weight:600;margin:0 0 8px}
   .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -64,6 +79,11 @@
   .empty{text-align:center;color:var(--muted);font-size:13px;padding:40px 20px;line-height:1.5}
   .view{display:none}
   .view.on{display:block}
+  .page{padding:18px}
+  .page h2{font-size:17px;margin:0 0 16px;text-transform:uppercase;letter-spacing:.1em}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .box h3{margin:0 0 6px;font-size:13px;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
+  .box p{margin:0;font-size:13px;color:var(--text);line-height:1.6}
   .variants{display:grid;gap:8px}
   .variants button{display:flex;justify-content:space-between;padding:14px;border-radius:12px;
     border:1px solid var(--line);background:#0b1a10;color:var(--text);font-size:14px}
@@ -89,7 +109,17 @@
 </header>
 
 <div class="grid" id="grid"><div class="empty">Chargement…</div></div>
-<div class="view" id="view-infos"><div class="empty" id="infos"></div></div>
+
+<div class="view" id="view-infos">
+  <div class="page">
+    <h2>Infos</h2>
+    <div class="box"><h3>Horaires</h3><p id="infos-hours"></p></div>
+    <div class="box"><h3>Zone</h3><p>Belfort et alentours</p></div>
+    <div class="box"><h3>Contact</h3><p id="infos-contacts"></p></div>
+    <div class="box"><h3>Paiement</h3><p>Espèces uniquement, au retrait ou à la livraison. Prépare l'appoint.</p></div>
+    <div class="box"><h3>Livraison</h3><p id="infos-livraison"></p></div>
+  </div>
+</div>
 
 <nav>
   <button class="on" data-view="home"><span class="ico">🏠</span>Accueil</button>
@@ -125,6 +155,16 @@
   </div>
 </div>
 
+<div class="sheet" id="devis">
+  <div class="panel">
+    <h2 id="devis-title">Quantité souhaitée</h2>
+    <p class="note" id="devis-sub"></p>
+    <label>Indique la quantité, on te répond avec le prix</label>
+    <textarea id="devis-qty" rows="2" placeholder="Ex : 25 g"></textarea>
+    <button class="cta" id="devis-send">Envoyer la demande</button>
+  </div>
+</div>
+
 <div class="viewer" id="viewer">
   <button class="close" id="viewer-close">✕</button>
   <div id="viewer-body"></div>
@@ -139,6 +179,7 @@ let MENU = null;
 const cart = new Map();
 let mode = "livraison";
 let pending = null;
+let devisTarget = null;
 
 const money = n => n === null ? "sur devis" : n.toFixed(2).replace(".", ",") + " " + (MENU?.currency || "€");
 const minPrice = p => Math.min(...p.variants.map(v => v.price ?? Infinity));
@@ -152,11 +193,15 @@ function toast(txt) {
 function media(p) {
   const list = p.medias || [];
   if (!list.length) return `<div class="thumb emoji">${p.emoji}</div>`;
-  const one = list.length === 1;
   const items = list.map(src => /\.(mov|mp4|webm)$/i.test(src)
-    ? `<video class="thumb${one ? "" : " multi"}" src="${src}" data-media="${src}" autoplay muted loop playsinline></video>`
-    : `<img class="thumb${one ? "" : " multi"}" src="${src}" data-media="${src}" alt="${p.name}" loading="lazy">`).join("");
-  return one ? items : `<div class="thumbs">${items}</div>`;
+    ? `<video class="thumb${list.length > 1 ? " multi" : ""}" src="${src}" data-media="${src}" autoplay muted loop playsinline></video>`
+    : `<img class="thumb${list.length > 1 ? " multi" : ""}" src="${src}" data-media="${src}" alt="${p.name}" loading="lazy">`).join("");
+  if (list.length === 1) return `<div class="media">${items}</div>`;
+  return `<div class="media">
+    <span class="count">1/${list.length}</span>
+    <div class="thumbs">${items}</div>
+    <div class="dots">${list.map((_, i) => `<span class="dot${i === 0 ? " on" : ""}"></span>`).join("")}</div>
+  </div>`;
 }
 function openViewer(src) {
   document.getElementById("viewer-body").innerHTML = /\.(mov|mp4|webm)$/i.test(src)
@@ -175,11 +220,14 @@ async function boot() {
   catch { document.getElementById("grid").innerHTML = '<div class="empty">Menu indisponible.</div>'; return; }
   document.getElementById("brand").textContent = MENU.brand;
   document.getElementById("tagline").textContent = MENU.hours;
-  document.getElementById("infos").innerHTML =
-    `<strong>${MENU.brand}</strong><br><br>${MENU.hours}<br><br>Contact :<br>${MENU.contacts.join("<br>")}<br><br>Paiement en espèces uniquement.`;
-  document.getElementById("pickup-note").textContent = MENU.pickup_address
-    ? "Retrait à : " + MENU.pickup_address
-    : "L'adresse de retrait te sera envoyée dans le chat après validation.";
+  document.getElementById("infos-hours").textContent = MENU.hours;
+  document.getElementById("infos-contacts").innerHTML = MENU.contacts.join("<br>");
+  document.getElementById("infos-livraison").textContent =
+    MENU.pickup_address ? "Retrait à : " + MENU.pickup_address
+                        : "L'adresse de retrait est envoyée dans le chat après validation.";
+  document.getElementById("pickup-note").textContent =
+    MENU.pickup_address ? "Retrait à : " + MENU.pickup_address
+                        : "L'adresse de retrait te sera envoyée dans le chat après validation.";
   renderGrid();
 }
 function renderGrid() {
@@ -232,6 +280,25 @@ function openPicker(p) {
     `<button data-var="${v.label}"><span>${v.label}</span><span>${money(v.price)}</span></button>`).join("");
   document.getElementById("picker").classList.add("open");
 }
+function openDevis(p, vlabel) {
+  devisTarget = { id: p.id, variant: vlabel };
+  document.getElementById("devis-title").textContent = p.name;
+  document.getElementById("devis-sub").textContent =
+    "Pour " + p.name + " (" + vlabel + "). Indique ce que tu souhaites, un admin te répond avec le prix.";
+  document.getElementById("devis-qty").value = "";
+  document.getElementById("devis").classList.add("open");
+  setTimeout(() => document.getElementById("devis-qty").focus(), 150);
+}
+document.addEventListener("scroll", e => {
+  const t = e.target;
+  if (!t.classList || !t.classList.contains("thumbs")) return;
+  const idx = Math.round(t.scrollLeft / t.clientWidth);
+  const wrap = t.parentElement;
+  wrap.querySelectorAll(".dot").forEach((d, k) => d.classList.toggle("on", k === idx));
+  const c = wrap.querySelector(".count");
+  if (c) c.textContent = (idx + 1) + "/" + t.children.length;
+}, true);
+
 document.addEventListener("click", e => {
   if (!MENU) return;
   const m = e.target.closest("[data-media]");
@@ -246,8 +313,9 @@ document.addEventListener("click", e => {
   const v = e.target.closest("[data-var]");
   if (v && pending) {
     const variant = pending.variants.find(x => x.label === v.dataset.var);
-    addToCart(pending, variant);
     document.getElementById("picker").classList.remove("open");
+    if (variant.price === null) openDevis(pending, variant.label);
+    else addToCart(pending, variant);
   }
   const i = e.target.closest("[data-inc]");
   if (i) { const it = cart.get(i.dataset.inc); it.qty += 1; renderCart(); }
@@ -275,9 +343,35 @@ document.addEventListener("click", e => {
   }
   if (e.target.id === "sheet") document.getElementById("sheet").classList.remove("open");
   if (e.target.id === "picker") document.getElementById("picker").classList.remove("open");
+  if (e.target.id === "devis") document.getElementById("devis").classList.remove("open");
 });
+
 document.getElementById("viewer-close").addEventListener("click", closeViewer);
 if (tg) tg.BackButton?.onClick?.(closeViewer);
+
+document.getElementById("devis-send").addEventListener("click", async () => {
+  const qty = document.getElementById("devis-qty").value.trim();
+  if (!devisTarget || qty.length < 1) { document.getElementById("devis-qty").focus(); return; }
+  const btn = document.getElementById("devis-send");
+  btn.disabled = true; btn.textContent = "Envoi…";
+  try {
+    const res = await fetch("/api/devis", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initData: tg ? tg.initData : "", ...devisTarget, qty })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erreur");
+    document.getElementById("devis").classList.remove("open");
+    toast("Demande envoyée, réponse dans le chat");
+    if (tg) tg.HapticFeedback?.notificationOccurred("success");
+  } catch (err) {
+    alert("Échec : " + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "Envoyer la demande";
+  }
+});
+
 document.getElementById("send").addEventListener("click", async () => {
   if (!cart.size) return;
   const address = document.getElementById("address").value.trim();
