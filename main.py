@@ -40,13 +40,13 @@ REFUSE_TEXT = os.environ.get("REFUSE_TEXT", "Ta demande n'a pas été retenue.")
 CATALOG = {
     "brand": "MisterBLF",
     "currency": "€",
-    "delivery_fee": 3.5,
+    "delivery_fee": 0,
     "delivery_min": 30,
     "free_delivery_from": 40,
     "pickup_address": "",
     "hours": "Tous les jours, 9h - 22h",
     "contacts": ["@MisterBLF", "@carlosgambinos7"],
-    "zones": "Belfort et tous les alentours (90, 25, 70), Delle, Montbéliard, Héricourt, Lure",
+    "zones": "Belfort, Delle, Montbéliard, Héricourt, Lure et tous les alentours (90, 25, 70)",
     "categories": ["Tout", "Cannabis", "Hashish", "Hashish high qualité"],
     "products": [
         {"id": 1, "cat": "Cannabis", "name": "Jaune mousseux", "emoji": "🍋",
@@ -165,13 +165,6 @@ async def open_orders():
         c.row_factory = aiosqlite.Row
         cur = await c.execute("SELECT * FROM orders_v2 WHERE status IN ('recue','repondu','devis') ORDER BY id DESC LIMIT 30")
         return await cur.fetchall()
-
-
-async def make_user_link(bot, uid):
-    if GROUP_LINK:
-        return GROUP_LINK
-    inv = await bot.create_chat_invite_link(chat_id=GROUP_ID, member_limit=1, name=f"client {uid}")
-    return inv.invite_link
 
 
 @router.message(Command("id"))
@@ -557,8 +550,7 @@ async def api_order(request):
                 {"error": f"Livraison à partir de {money(CATALOG['delivery_min'])} — en dessous, retrait sur place."},
                 status=400,
             )
-        if total < CATALOG["free_delivery_from"]:
-            total += CATALOG["delivery_fee"]
+        total += CATALOG["delivery_fee"]
 
     order_id = await create_order(uid, mode, address, note, " | ".join(lines), total)
 
