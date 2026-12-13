@@ -65,7 +65,8 @@ CATALOG = {
             {"label": "25 g", "price": 100}, {"label": "50 g", "price": 170}, {"label": "100 g", "price": 300},
             {"label": "Dm pour +", "price": None}]},
         {"id": 4, "cat": "Cannabis", "name": "Winterfell", "emoji": "❄️",
-         "medias": ["/media/034ECD6B-9B14-47A3-AD3D-4BED3A223E38.mov"], "variants": [
+         "medias": ["/media/034ECD6B-9B14-47A3-AD3D-4BED3A223E38.mov",
+                    "/media/341244A1-59B6-4E07-8958-4BE572660148.mov"], "variants": [
             {"label": "0,5 g", "price": 30}, {"label": "1 g", "price": 50},
             {"label": "2 g", "price": 90}, {"label": "3 g", "price": 130},
             {"label": "Dm pour +", "price": None}]},
@@ -78,11 +79,7 @@ CATALOG = {
          "medias": ["/media/9A168F24-1784-44F8-A845-D7D8890CCC4A.mov"], "variants": [
             {"label": "4 g", "price": 50}, {"label": "10 g", "price": 100},
             {"label": "Dm pour +", "price": None}]},
-        {"id": 7, "cat": "Hashish high qualité", "name": "La White ❄️", "emoji": "❄️",
-         "medias": ["/media/341244A1-59B6-4E07-8958-4BE572660148.mov"], "variants": [
-            {"label": "0,5 g", "price": 30}, {"label": "1 g", "price": 50},
-            {"label": "Dm pour +", "price": None}]},
-        {"id": 8, "cat": "Cannabis", "name": "Double Static", "emoji": "🍀",
+        {"id": 7, "cat": "Cannabis", "name": "Double Static", "emoji": "🍀",
          "medias": ["/media/833E4ECC-77AC-4E6E-A865-4F7C78EA85EA.mov"], "variants": [
             {"label": "5 g", "price": 50}, {"label": "10 g", "price": 80},
             {"label": "Dm pour +", "price": None}]},
