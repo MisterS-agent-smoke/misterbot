@@ -50,12 +50,12 @@ CATALOG = {
     "categories": ["Tout", "Cannabis", "Hashish", "Hashish high qualité"],
     "products": [
         {"id": 1, "cat": "Hashish high qualité", "name": "Olivette Frozen Sift", "emoji": "🧊",
-         "medias": ["/media/006D5158-6E4B-46AA-9546-42BE33D304C6.mov"], "variants": [
+         "medias": ["/media/AAF9CD21-4858-478B-B103-628FBA26575A.mov"], "variants": [
             {"label": "5 g", "price": 60}, {"label": "2 × 5 g", "price": 110},
             {"label": "4 × 5 g", "price": 200}, {"label": "100 g", "price": 750},
             {"label": "Dm pour +", "price": None}]},
         {"id": 2, "cat": "Hashish high qualité", "name": "Olivette Plasma Static 10 g", "emoji": "⚡",
-         "medias": ["/media/AAF9CD21-4858-478B-B103-628FBA26575A.mov"], "variants": [
+         "medias": ["/media/006D5158-6E4B-46AA-9546-42BE33D304C6.mov"], "variants": [
             {"label": "10 g", "price": 120}, {"label": "2 × 10 g", "price": 220},
             {"label": "3 × 10 g", "price": 300}, {"label": "5 × 10 g", "price": 480},
             {"label": "100 g", "price": 850}, {"label": "Dm pour +", "price": None}]},
