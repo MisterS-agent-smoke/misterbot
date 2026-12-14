@@ -94,6 +94,7 @@
   .contact-btn{display:block;text-align:center;padding:14px;border-radius:12px;margin-bottom:8px;
     border:1px solid var(--accent);background:rgba(255,46,136,.12);color:var(--accent);
     font-weight:700;font-size:14px;text-decoration:none}
+  .contact-btn:last-child{margin-bottom:0}
   .toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%) translateY(20px);
     background:linear-gradient(90deg,#ff2e88,#7b2cff);color:#fff;font-weight:600;font-size:13px;
     padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:30}
@@ -121,7 +122,7 @@
     <h2>Infos</h2>
     <div class="box"><h3>Horaires</h3><p id="infos-hours"></p></div>
     <div class="box"><h3>Zone</h3><p id="infos-zones"></p></div>
-    <div class="box"><h3>Contact</h3><p id="infos-contacts"></p></div>
+    <div class="box"><h3>Contact</h3><div id="infos-contacts"></div></div>
     <div class="box"><h3>Paiement</h3><p>Espèces uniquement, au retrait ou à la livraison. Prépare l'appoint.</p></div>
     <div class="box"><h3>Livraison</h3><p id="infos-livraison"></p></div>
   </div>
@@ -188,6 +189,8 @@ let pending = null;
 const money = n => n === null ? "Dm pour +" : n.toFixed(2).replace(".", ",") + " " + (MENU?.currency || "€");
 const minPrice = p => Math.min(...p.variants.filter(v => v[1] !== null).map(v => v[1]));
 const label = p => "dès " + money(minPrice(p));
+const contactLinks = () => (MENU?.contacts || []).map(c =>
+  `<a class="contact-btn" href="https://t.me/${c.replace("@","")}" target="_blank" rel="noopener">Écrire à ${c}</a>`).join("");
 
 function toast(txt) {
   const t = document.getElementById("toast");
@@ -226,7 +229,7 @@ async function boot() {
   document.getElementById("tagline").textContent = MENU.hours;
   document.getElementById("infos-hours").textContent = MENU.hours;
   document.getElementById("infos-zones").textContent = MENU.zones;
-  document.getElementById("infos-contacts").innerHTML = MENU.contacts.join("<br>");
+  document.getElementById("infos-contacts").innerHTML = contactLinks();
   document.getElementById("infos-livraison").textContent =
     "Livraison à partir de " + money(MENU.delivery_min) + ", sans frais de livraison.";
   document.getElementById("pickup-note").textContent =
@@ -300,10 +303,7 @@ function openPicker(p) {
 function openContact(p) {
   document.getElementById("contact-sub").textContent =
     "Pour " + p.name + ", écris-nous directement. Précise le poids et la quantité souhaitée.";
-  document.getElementById("contact-links").innerHTML = MENU.contacts.map(c => {
-    const handle = c.replace("@", "");
-    return `<a class="contact-btn" href="https://t.me/${handle}" target="_blank" rel="noopener">Écrire à ${c}</a>`;
-  }).join("");
+  document.getElementById("contact-links").innerHTML = contactLinks();
   document.getElementById("contact").classList.add("open");
   if (tg) tg.HapticFeedback?.impactOccurred("light");
 }
@@ -393,7 +393,7 @@ document.getElementById("send").addEventListener("click", async () => {
       <div class="empty">Commande n°${data.order_id} reçue.<br><br>
       ${mode === "livraison" ? "Tu recevras le délai dans le chat." : "Tu recevras l'adresse de retrait dans le chat."}<br><br>
       Paiement en espèces à réception.<br><br>Un souci ? Contacte-nous :</div>
-      ${MENU.contacts.map(c => `<a class="contact-btn" href="https://t.me/${c.replace("@","")}" target="_blank" rel="noopener">Écrire à ${c}</a>`).join("")}`;
+      ${contactLinks()}`;
     cart.clear(); refreshBadge();
     if (tg) tg.HapticFeedback?.notificationOccurred("success");
   } catch (err) {
