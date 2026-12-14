@@ -51,7 +51,7 @@ CATALOG = {
     "delivery_min": 30,
     "pickup_address": "",
     "hours": "Tous les jours, 9h - 22h",
-    "contacts": ["@cofeeeexpress", "@carlosgambinos7"],
+    "contacts": ["@cofeeeexpress"],
     "zones": "Belfort, Delle, Montbéliard, Héricourt, Lure et tous les alentours (90, 25, 70)",
     "products": [
         {"id": 1, "name": "Olivette Frozen Sift", "emoji": "🧊",
