@@ -43,14 +43,14 @@ async def init():
         await c.commit()
 
 
-async def get_user(uid: int):
+async def get_user(uid):
     async with aiosqlite.connect(DB_PATH) as c:
         c.row_factory = aiosqlite.Row
         cur = await c.execute("SELECT * FROM users WHERE user_id=?", (uid,))
         return await cur.fetchone()
 
 
-async def upsert_user(uid: int, username: str, full_name: str, status: str = "pending"):
+async def upsert_user(uid, username, full_name, status="pending"):
     async with aiosqlite.connect(DB_PATH) as c:
         await c.execute(
             """INSERT INTO users(user_id, username, full_name, status, created_at)
@@ -65,7 +65,7 @@ async def upsert_user(uid: int, username: str, full_name: str, status: str = "pe
         await c.commit()
 
 
-async def set_status(uid: int, status: str, admin_id: int | None = None):
+async def set_status(uid, status, admin_id=None):
     now = int(time.time())
     async with aiosqlite.connect(DB_PATH) as c:
         await c.execute(
@@ -80,7 +80,7 @@ async def set_status(uid: int, status: str, admin_id: int | None = None):
         await c.commit()
 
 
-async def by_status(status: str):
+async def by_status(status):
     async with aiosqlite.connect(DB_PATH) as c:
         c.row_factory = aiosqlite.Row
         cur = await c.execute("SELECT * FROM users WHERE status=? ORDER BY created_at", (status,))
@@ -96,7 +96,7 @@ async def stats():
         return out
 
 
-async def create_order(uid: int, mode: str, address: str, note: str, items: str, total: float):
+async def create_order(uid, mode, address, note, items, total):
     async with aiosqlite.connect(DB_PATH) as c:
         cur = await c.execute(
             """INSERT INTO orders_v2(user_id, mode, address, note, items, total, created_at)
@@ -107,7 +107,7 @@ async def create_order(uid: int, mode: str, address: str, note: str, items: str,
         return cur.lastrowid
 
 
-async def add_order_msg(order_id: int, admin_id: int, msg_id: int):
+async def add_order_msg(order_id, admin_id, msg_id):
     async with aiosqlite.connect(DB_PATH) as c:
         await c.execute(
             "INSERT OR REPLACE INTO order_msgs(order_id, admin_id, msg_id) VALUES(?,?,?)",
@@ -116,7 +116,7 @@ async def add_order_msg(order_id: int, admin_id: int, msg_id: int):
         await c.commit()
 
 
-async def order_by_msg(msg_id: int, admin_id: int):
+async def order_by_msg(msg_id, admin_id):
     async with aiosqlite.connect(DB_PATH) as c:
         c.row_factory = aiosqlite.Row
         cur = await c.execute(
@@ -129,7 +129,7 @@ async def order_by_msg(msg_id: int, admin_id: int):
         return await cur.fetchone()
 
 
-async def set_order_status(order_id: int, status: str):
+async def set_order_status(order_id, status):
     async with aiosqlite.connect(DB_PATH) as c:
         await c.execute("UPDATE orders_v2 SET status=? WHERE id=?", (status, order_id))
         await c.commit()
