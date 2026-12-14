@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MisterBLF</title>
+<title>COFEE EXPRESS</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root{--accent:#ff2e88;--bg:#150a1e;--card:#1d0e2b;--line:#3d1b52;--text:#f7ebff;--muted:#b394c9}
@@ -109,7 +109,7 @@
 <body>
 
 <header>
-  <img class="logo" src="/media/IMG_1031.png" alt="MisterBLF">
+  <img class="logo" src="/media/IMG_1031.png" alt="COFEE EXPRESS">
   <h1 id="brand">Chargement…</h1>
   <p class="tagline" id="tagline"></p>
 </header>
@@ -392,7 +392,8 @@ document.getElementById("send").addEventListener("click", async () => {
     document.getElementById("cart-panel").innerHTML = `<h2>Commande envoyée</h2>
       <div class="empty">Commande n°${data.order_id} reçue.<br><br>
       ${mode === "livraison" ? "Tu recevras le délai dans le chat." : "Tu recevras l'adresse de retrait dans le chat."}<br><br>
-      Paiement en espèces à réception.</div>`;
+      Paiement en espèces à réception.<br><br>Un souci ? Contacte-nous :</div>
+      ${MENU.contacts.map(c => `<a class="contact-btn" href="https://t.me/${c.replace("@","")}" target="_blank" rel="noopener">Écrire à ${c}</a>`).join("")}`;
     cart.clear(); refreshBadge();
     if (tg) tg.HapticFeedback?.notificationOccurred("success");
   } catch (err) {
